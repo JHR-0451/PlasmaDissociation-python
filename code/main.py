@@ -67,11 +67,12 @@ import output as out
 import result
 import global_vars as gv
 
+GS_CKPT = "output/gs_prep_checkpoint.pkl"      # R1: GS-prep state after each prep step (for walltime restarts)
 ORB_CKPT = "output/orbitals_checkpoint.pkl"    # R2: MO coefficients (elecinfo) of the last written trajectory step
 
 
 def save_pickle_atomic(obj, path):
-    """Write a checkpoint atomically (temp file + rename), so a kill mid-write cannot corrupt it."""
+    """R1/R2: write a checkpoint atomically (temp file + rename), so a kill mid-write cannot corrupt it."""
     tmp = path + ".tmp"
     with open(tmp, "wb") as f:
         pickle.dump(obj, f)
@@ -189,19 +190,44 @@ def ground_state_prep(molecule1, molecule2):
         raise ValueError(f"GS_prep: need 0 <= Min_steps <= Max_steps, got {nmin}, {nmax}")
     rep = os.path.basename(os.getcwd())                  # e.g. 'rep-17'
     rep_num = int(rep.split("-")[-1]) if rep.split("-")[-1].isdigit() else 0
-    seed = cfg.get("Seed")
-    if seed is None:                                     # O3: draw a seed from OS entropy and log it (gs_prep.out)
-        seed = int(np.random.SeedSequence().entropy % 2**63)
-    rng = np.random.default_rng([int(seed), rep_num])
-    nsteps = int(rng.integers(nmin, nmax + 1))
-    target_mult = molecule1.multiplicity
-    t_start = molecule1.timestep
     AU_FS = 0.02418884
 
     def ke(mol):
         return float(np.sum(np.sum(mol.momenta**2, axis=1) / (2 * mol.masses)))
 
-    with open("output/gs_prep.out", "w") as log:
+    def checkpoint(k):
+        # R1: full prep state after step k (molecule incl. orbitals; N, seed and clock origin are never redrawn)
+        save_pickle_atomic({"step": k, "nsteps": nsteps, "seed": seed, "t_start": t_start,
+                            "target_mult": target_mult, "gs_mult": gs_mult, "molecule1": molecule1}, GS_CKPT)
+
+    if os.path.exists(GS_CKPT):
+        # R1: resume an interrupted prep (walltime): restore the state after the last completed step
+        with open(GS_CKPT, "rb") as f:
+            ck = pickle.load(f)
+        k0, nsteps, seed, t_start = ck["step"], ck["nsteps"], ck["seed"], ck["t_start"]
+        target_mult, molecule1 = ck["target_mult"], ck["molecule1"]
+        molecule2 = create_empty_molecule(len(molecule1.symbols))
+        # keep header + step lines <= k0 (drops a line written after the last checkpoint), then mark the resume
+        with open("output/gs_prep.out") as f:
+            lines = f.readlines()
+        cut = next((i for i, l in enumerate(lines) if l.startswith("switch:")), None)
+        if cut is not None:                              # killed after the switch but before the trajectory output:
+            lines = lines[:cut]                          # the switch is redone below, so drop the old switch block
+        keep = [l for l in lines if not l.split() or not l.split()[0].isdigit() or int(l.split()[0]) <= k0]
+        with open("output/gs_prep.out", "w") as f:
+            f.writelines(keep)
+            f.write(f"# resumed after step {k0} (restart from {GS_CKPT})\n")
+        log = open("output/gs_prep.out", "a")
+        gv.scf_log_tag = "_groundstate"
+    else:
+        seed = cfg.get("Seed")
+        if seed is None:                                 # O3: draw a seed from OS entropy and log it (gs_prep.out)
+            seed = int(np.random.SeedSequence().entropy % 2**63)
+        rng = np.random.default_rng([int(seed), rep_num])
+        nsteps = int(rng.integers(nmin, nmax + 1))
+        target_mult = molecule1.multiplicity
+        t_start = molecule1.timestep
+        log = open("output/gs_prep.out", "w")
         log.write(f"Ground-state prep: {rep}, multiplicity {gs_mult} -> {target_mult}, seed {seed}, "
                   f"steps {nsteps} (drawn from [{nmin}, {nmax}]), timestep {gv.timestep} a.u.\n")
         log.write("step  time_fs  E_scf(Ha)  KE(Ha)  E_total(Ha)\n")
@@ -210,7 +236,12 @@ def ground_state_prep(molecule1, molecule2):
         molecule1 = elec.run_elec_structure(molecule1, Guess=False)
         log.write(f"{0} {0.0:.3f} {molecule1.scf_energy[0]:.10f} {ke(molecule1):.10f} "
                   f"{molecule1.scf_energy[0] + ke(molecule1):.10f}\n")
-        for k in range(1, nsteps + 1):
+        log.flush()
+        k0 = 0
+        checkpoint(0)
+
+    with log:
+        for k in range(k0 + 1, nsteps + 1):
             molecule2 = prop.prop_1(molecule1, molecule2)
             molecule2 = elec.run_elec_structure(molecule2, Guess=True)
             molecule1.elecinfo = molecule2.elecinfo
@@ -218,6 +249,7 @@ def ground_state_prep(molecule1, molecule2):
             log.write(f"{k} {(molecule1.timestep - t_start) * AU_FS:.3f} {molecule1.scf_energy[0]:.10f} "
                       f"{ke(molecule1):.10f} {molecule1.scf_energy[0] + ke(molecule1):.10f}\n")
             log.flush()
+            checkpoint(k)
         # switch to the excited-state dynamics
         molecule1.multiplicity = target_mult
         molecule1.timestep = t_start

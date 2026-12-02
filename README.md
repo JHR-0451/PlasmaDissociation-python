@@ -2,7 +2,8 @@
 
 Fork of [RBrook318/PlasmaDissociation-python](https://github.com/RBrook318/PlasmaDissociation-python):
 Python code for simulating molecular dissociation after electron impact, with forces from Q-Chem (or PySCF).
-Runs are configured with `run/inputs.json` and submitted with `run/run.py`.
+Runs are configured with `run/inputs.json` (copied from the example `run/inputs.example.json`) and submitted
+with `run/run.py`.
 Original code by R. Brook; the changes in this fork are by Jonathan H Reid (University of Leeds), 2026.
 This fork (branch `jhr-developments-release`) adds the optional input options below; see `CHANGES.md` for the full
 list of changes.
@@ -11,7 +12,9 @@ list of changes.
 
 All options below are optional and every new key has a default, so an `inputs.json` without the new keys
 still runs. With the defaults the code behaves as the original, except where `CHANGES.md` says otherwise
-(notably the frequency-job symmetry fix, §4, and the always-logged seed, §10).
+(notably the frequency-job symmetry fix, §4, and the always-logged seed, §10). §16, §17 and §19 change
+how jobs run and restart, not the results of a run that is not interrupted; with the default `max_attempts`
+(5), repeats that reach the walltime on Aire/Calder are resubmitted automatically.
 
 ### `Elec_structure`: Q-Chem symmetry and spin settings
 
@@ -56,14 +59,24 @@ random number of steps, then switched to the target state.
 
 At the switch: the multiplicity is set back to `Molecule_data.Multiplicity`, the SCF is restarted from
 scratch at the new geometry, and the clock is reset to t = 0. Prep steps are not written to the trajectory
-outputs. The prep runs only for a new trajectory, never on a restart.
+outputs. The prep runs only for a new trajectory. If a job stops during the prep (e.g. at the walltime),
+the restarted job resumes the prep from the last completed step (see "Restarts and automatic resubmission").
 If `Enabled` is true, a missing `Multiplicity`, `Min_steps` or `Max_steps` stops the run with a `KeyError`.
+
+### `HPC`: automatic resubmission after the walltime (Aire / Calder)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `max_attempts` | `5` | Maximum number of runs per repeat, including the first. `1` turns resubmission off (original behaviour) |
+| `walltime_margin_min` | `10` | Minutes before the walltime (`hours`) at which `main.py` is stopped so the job can resubmit itself |
 
 ### Example
 
-`run/inputs.json` is a complete working example using these options (CF4 at 5000 K, NIST geometry,
+`run/inputs.example.json` is a complete working example using these options (CF4 at 5000 K, NIST geometry,
 Wigner sampling, ground-state prep, 10 repeats); edit it for your own runs. It sets `Opt_sym_ignore: false`
 (the setting used for our CF4 Wigner + GS-prep run), not the default `true`.
+Copy it to `run/inputs.json` and edit the copy: `run/inputs.json` is not tracked by git, so local run
+settings are never committed.
 
 ### New output files
 
@@ -71,7 +84,26 @@ Wigner sampling, ground-state prep, 10 repeats); edit it for your own runs. It s
 |---|---|---|
 | `setup/seed_used.txt` | setup | `Init_cond`, seed used (from inputs or generated), `Random_rotation` |
 | `setup/wigner_checks.txt` | setup (`"wigner"` only) | Expected vs sampled kinetic energy, vibrational energy and RMS displacement |
-| `repetitions/rep-N/output/gs_prep.out` | each repeat (`GS_prep` only) | Seed, N, energies per prep step, the switch energy and the geometry at the switch |
+| `repetitions/rep-N/output/gs_prep.out` | each repeat (`GS_prep` only) | Seed, N, energies per prep step, the switch energy and the geometry at the switch; `# resumed after step k` marks a restart |
+| `repetitions/rep-N/output/gs_prep_checkpoint.pkl` | each repeat (`GS_prep` only) | Prep state after the last completed step (for restarts) |
+| `repetitions/rep-N/output/orbitals_checkpoint.pkl` | each repeat | SCF guess orbitals and amplitudes of the last trajectory step (for restarts) |
+| `repetitions/rep-N/attempts.log`, `.attempt` | job script (Aire / Calder) | Start, end and exit code of each run of the repeat, and any resubmission |
+| `repetitions/rep-N/f.all.attemptN` | job script (Aire / Calder) | Q-Chem output log of run N of the repeat (the current run writes `f.all`) |
+
+## Restarts and automatic resubmission
+
+A repeat that is stopped (walltime, node failure) can be restarted by submitting it again; it continues
+from its last completed step. During the trajectory the code resumes from `output/xyz.all`,
+`momenta.all`, `forces.all` and `molecule.json`, and restores the SCF guess orbitals and full-precision
+amplitudes from `output/orbitals_checkpoint.pkl`, so the result is the same as an uninterrupted run.
+During the ground-state prep it resumes from `output/gs_prep_checkpoint.pkl`.
+
+On Aire and Calder this happens automatically after the walltime: the job script runs `main.py` with a
+time limit `walltime_margin_min` minutes before the walltime and, if the limit is reached, resubmits only
+that repeat, up to `max_attempts` runs in total. A repeat is not resubmitted if it has finished, if it has
+an `ERROR` file (Q-Chem fatal error), or if `main.py` stopped for any reason other than the time limit.
+Node failures stop the whole job script, so such repeats still have to be resubmitted by hand, e.g.
+`sbatch --array=17 Plasma_<Runfolder>_1.sh` from the run folder.
 
 ## Setting up and running on the Leeds HPC (Aire / Calder)
 
@@ -79,14 +111,12 @@ These are the steps used for our runs on Calder. The environment-creation comman
 the environment we used has exactly the package versions in `environment.yml`. Module names on Aire
 have not been checked here.
 
-1. **Clone into your home folder at exactly `~/PlasmaDissociation-python`.** The generated job scripts
-   call `/users/<user>/PlasmaDissociation-python/code/setup.py` and `code/main.py`, so a copy anywhere
-   else is not used.
+1. **Clone into your home folder**, e.g. `~/PlasmaDissociation-python`. The generated job scripts call
+   `code/setup.py` and `code/main.py` of the copy whose `run/run.py` you run (`CHANGES.md` §14), so
+   several copies can be used side by side.
    ```bash
    git clone -b jhr-developments-release https://github.com/JHR-0451/PlasmaDissociation-python.git ~/PlasmaDissociation-python
    ```
-   If that folder already holds another copy of the code, rename it first (e.g.
-   `mv ~/PlasmaDissociation-python ~/PlasmaDissociation-python-old`), because only one copy can be used at a time.
 2. **Create the conda environment `plasma`** from `environment.yml` (pinned versions, Python 3.12):
    ```bash
    module load calder/cpu && module load miniforge3/26.1.1-3    # Calder
@@ -100,6 +130,7 @@ have not been checked here.
    ```bash
    module load calder/cpu && module load miniforge3/26.1.1-3 && conda activate plasma
    cd ~/PlasmaDissociation-python/run
+   cp inputs.example.json inputs.json   # first time only
    # edit inputs.json (Runfolder, repeats, molecule and the options above)
    python run.py
    ```
@@ -109,4 +140,6 @@ have not been checked here.
 **Calder specifics.** `run/run.py` recognises Calder by hostname. Each Slurm job unpacks Q-Chem into its
 own temporary folder (`mktemp`, removed on exit), so array tasks cannot overwrite each other's Q-Chem
 installation. On both Aire and Calder the job scripts request `--mem=4G` and limit arrays to 100
-concurrent tasks (`%100`).
+concurrent tasks (`%100`). On Calder the job scripts also set `RES_OPTIONS="rotate timeout:1 attempts:1"`:
+the compute nodes list an unresponsive first DNS server, which otherwise adds ~30 s to the Q-Chem licence
+check at every step (`CHANGES.md` §16).

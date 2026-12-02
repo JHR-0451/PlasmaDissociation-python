@@ -3,8 +3,10 @@
 Changes by Jonathan H Reid (University of Leeds), 2026, to the original code by R. Brook.
 Based on `RBrook318/PlasmaDissociation-python` `main` at `fbae5d8`. One entry per commit, oldest first.
 All new input keys are optional and have defaults; with the defaults the code behaves as the original
-except where noted below (§4 frequency-job fix, §10 seeding). See the README section "Additional input
-options". Old code replaced by the June and August fixes is kept as comments.
+except where noted below (§4 frequency-job fix, §10 seeding). §16, §17 and §19 change how jobs run and
+restart (automatic resubmission is on by default), not the results of a run that is not interrupted.
+See the README section "Additional input options". Old code replaced by the June and August fixes is
+kept as comments.
 
 ## 1. Derivative-coupling input for more than two states (June 2026) – `code/qchem.py`
 Q-Chem expects the `$derivative_coupling` block to contain one line listing all states requested by
@@ -92,5 +94,46 @@ copies of the repository (e.g. a release and a development copy) can then be use
 ## 15. Housekeeping (November 2026)
 Compiled Python caches (`__pycache__/`) are no longer tracked and are listed in `.gitignore`. Branch name
 in the documentation updated to `jhr-developments-release`.
+
+## 16. Calder job environment: DNS timeout and unbuffered output (December 2026) – `run/run.py`
+The Calder compute nodes list an unresponsive first nameserver (10.0.2.3). The FlexLM licence check at the
+start of every Q-Chem run makes about six DNS lookups, each of which waited the full 5 s timeout, so every
+Q-Chem call took ~31 s although the calculation took < 1 s. The Calder job scripts (setup and repeats) now
+set `RES_OPTIONS="rotate timeout:1 attempts:1"`, which reduces this to ~4 s per call; energies are
+identical (tested on Calder, 3 runs each). Aire is unchanged (not tested there). All job scripts also set
+`PYTHONUNBUFFERED=1`, so messages printed by the code reach the Slurm log even if a job is stopped.
+
+## 17. Trajectory restart restores the SCF guess and full-precision amplitudes (December 2026) – `code/main.py`
+After every trajectory step the code saves the orbitals used as the next SCF guess, whether the next step
+uses them (not after atom removal), and the amplitudes (`output/orbitals_checkpoint.pkl`). On a restart
+they are restored if they belong to the resume step. Before, the first step after a restart had no
+previous orbitals, and the amplitudes were read back from `molecule.json` as float64 instead of
+complex256, so a restarted trajectory differed from an uninterrupted one in the last digits. The resume
+step is also no longer written to `xyz.all`, `momenta.all` and `forces.all` a second time.
+Tested: a stub run stopped and restarted (twice mid-trajectory, once mid-prep) is bit-identical to an
+uninterrupted run; on Calder the first Q-Chem job after a trajectory restart reads the saved orbitals
+(`scf_guess read`) and the total energy is continuous across the restart. Not tested: a control restart
+with the previous code on Calder.
+
+## 18. Ground-state prep checkpoint (December 2026) – `code/main.py`
+After every prep step the prep state is saved (`output/gs_prep_checkpoint.pkl`: molecule including
+orbitals, step reached, N, seed and clock origin). If a job stops during the prep, the restarted job
+resumes from the last completed step instead of starting the prep again; N and the seed are taken from the
+checkpoint, not drawn again. `gs_prep.out` is cut back to the checkpoint step and marked
+`# resumed after step k`. Tested on Calder (8 repeats, up to 4 resumes each): steps contiguous, no
+duplicates, total energy continuous across each resume.
+
+## 19. Automatic resubmission after the walltime (December 2026) – `run/run.py`
+On Aire and Calder the repeat job script runs `main.py` under `timeout`, stopping it
+`HPC.walltime_margin_min` minutes (default 10) before the walltime. If that limit is reached, only this
+repeat is resubmitted, up to `HPC.max_attempts` runs in total (default 5; `1` = no resubmission). Not
+resubmitted: finished repeats, repeats with an `ERROR` file, and any other exit. Each repeat keeps
+`attempts.log` and `.attempt`; the Q-Chem log of each run is kept as `f.all.attemptN`. Tested on Calder:
+resubmission, resume in prep and trajectory, and the stop at `max_attempts`.
+
+## 20. Example input as a template (December 2026) – `run/inputs.example.json`, `.gitignore`, README
+The example input is now `run/inputs.example.json` (with the two new `HPC` keys); copy it to
+`run/inputs.json`, which is no longer tracked by git, so local run settings are not committed. README:
+restart and resubmission section, new output files, and step 1 updated for §14 (any clone location works).
 
 Note (unchanged behaviour): a new trajectory writes `Tot_timesteps` + 3 frames to `output/xyz.all`.

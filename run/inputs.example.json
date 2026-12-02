@@ -4,7 +4,9 @@
         "repeats":10,
         "cores":8,
         "initre":0,
-        "hours": 48
+        "hours": 48,
+        "max_attempts": 5,
+        "walltime_margin_min": 10
     },
 
     "Molecule_data":{

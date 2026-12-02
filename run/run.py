@@ -275,7 +275,28 @@ if __name__=="__main__":
             f.write("export QCSCRATCH="+EXDIR1+"/repetitions/rep-$SLURM_ARRAY_TASK_ID \n")  
         f.write("export PYTHONUNBUFFERED=1\n")             # R6: print output reaches the Slurm log even if the job is stopped
         f.write("cd "+EXDIR1+"/repetitions/rep-$SLURM_ARRAY_TASK_ID \n")
-        f.write("python "+os.path.dirname(os.path.dirname(os.path.abspath(__file__)))+"/code/main.py")
+        # R3: automatic resubmission after a walltime stop. main.py is stopped walltime_margin_min minutes before
+        # the walltime (exit code 124 from timeout); this task alone is then resubmitted and resumes from the
+        # checkpoint files (trajectory: xyz/momenta/forces.all + molecule.json + orbitals; GS prep:
+        # gs_prep_checkpoint.pkl). At most max_attempts runs per rep (1 = no resubmission, original behaviour).
+        # Not resubmitted: finished reps, reps with an ERROR file, and any exit other than the timeout.
+        max_attempts = int(inputs["HPC"].get("max_attempts", 5))
+        margin_min = int(inputs["HPC"].get("walltime_margin_min", 10))
+        limit_s = int(inputs["HPC"]["hours"]) * 3600 - margin_min * 60
+        if limit_s <= 0:
+            sys.exit("HPC: walltime_margin_min must be shorter than hours")
+        script_path = os.path.abspath(file1)
+        main_py = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))+"/code/main.py"
+        f.write("ATT=$(( $(cat .attempt 2>/dev/null || echo 0) + 1 )); echo $ATT > .attempt\n")
+        f.write('if [ $ATT -gt 1 ] && [ -f f.all ]; then mv f.all f.all.attempt$((ATT-1)); fi\n')
+        f.write('echo "attempt $ATT of '+str(max_attempts)+' (job ${SLURM_JOB_ID}), started $(date)" >> attempts.log\n')
+        f.write("rc=0; timeout -k 60 "+str(limit_s)+" python "+main_py+" || rc=$?\n")
+        f.write('echo "attempt $ATT ended $(date), exit $rc" >> attempts.log\n')
+        f.write("if [ -f output/dissociation.out ] && [ -f output/fragments.out ]; then exit 0; fi\n")
+        f.write('if [ -f ERROR ]; then echo "ERROR file present: not resubmitted" >> attempts.log; exit 0; fi\n')
+        f.write('if [ $rc -ne 124 ]; then echo "exit $rc without results: not resubmitted" >> attempts.log; exit $rc; fi\n')
+        f.write('if [ $ATT -ge '+str(max_attempts)+' ]; then echo "max_attempts reached: not resubmitted" >> attempts.log; exit 1; fi\n')
+        f.write("sbatch --array=$SLURM_ARRAY_TASK_ID "+script_path+" >> attempts.log\n")
         f.close()
         if inputs["Molecule_data"]["Geom_flg"] in ["PubChem", "NIST", "Initial"]:
             plasma_command = ['sbatch', '--dependency=afterok:' + setup_job_id, file1]

@@ -221,6 +221,9 @@ if __name__=="__main__":
                 if inputs["Elec_structure"]["method"] == "QChem":
                     f.write("export LM_LICENSE_FILE=27000@uol-lnx-lic01.leeds.ac.uk\n")
                     if HPCFLG == "calder":
+                        # R5: Calder compute nodes list an unresponsive first nameserver; each DNS lookup in the
+                        # FlexLM licence checkout waited 5 s (~30 s per Q-Chem call). Results unchanged (tested).
+                        f.write('export RES_OPTIONS="rotate timeout:1 attempts:1"\n')
                         f.write('set -e\n')
                         f.write('qchemlocal=$(mktemp -d "${TMPDIR:-/tmp}/qchem-${SLURM_JOB_ID}-XXXXXX")\n')
                         f.write('trap \'rm -rf -- "$qchemlocal"\' EXIT\n')
@@ -236,6 +239,7 @@ if __name__=="__main__":
                     f.write('export QCPROG_S="$QC/exe/qcprog.exe_s"\n')
                     f.write('export PATH="$PATH:$QC/exe:$QC/bin"\n')
                     f.write("export QCSCRATCH=" + EXDIR1 + "/setup/tmp \n")
+                f.write("export PYTHONUNBUFFERED=1\n")     # R6
                 f.write("cd " + EXDIR1 + "/setup \n")
                 f.write("python "+os.path.dirname(os.path.dirname(os.path.abspath(__file__)))+"/code/setup.py")
             setup_command = ['sbatch', '--parsable', file2]
@@ -253,6 +257,7 @@ if __name__=="__main__":
         if(inputs["Elec_structure"]["method"]=="QChem"):
             f.write("export LM_LICENSE_FILE=27000@uol-lnx-lic01.leeds.ac.uk\n")
             if HPCFLG == "calder":
+                f.write('export RES_OPTIONS="rotate timeout:1 attempts:1"\n')   # R5: see Setup script above
                 f.write('set -e\n')
                 f.write('qchemlocal=$(mktemp -d "${TMPDIR:-/tmp}/qchem-${SLURM_JOB_ID}-XXXXXX")\n')
                 f.write('trap \'rm -rf -- "$qchemlocal"\' EXIT\n')
@@ -268,6 +273,7 @@ if __name__=="__main__":
             f.write('export QCPROG_S="$QC/exe/qcprog.exe_s"\n')
             f.write('export PATH="$PATH:$QC/exe:$QC/bin"\n')
             f.write("export QCSCRATCH="+EXDIR1+"/repetitions/rep-$SLURM_ARRAY_TASK_ID \n")  
+        f.write("export PYTHONUNBUFFERED=1\n")             # R6: print output reaches the Slurm log even if the job is stopped
         f.write("cd "+EXDIR1+"/repetitions/rep-$SLURM_ARRAY_TASK_ID \n")
         f.write("python "+os.path.dirname(os.path.dirname(os.path.abspath(__file__)))+"/code/main.py")
         f.close()

@@ -58,6 +58,7 @@ Date: 30/10/2024
 import os
 import json
 import time
+import pickle
 import numpy as np
 from init import Molecule, initialize_structure, create_empty_molecule, initialize_simulation
 import elec
@@ -65,6 +66,42 @@ import prop
 import output as out
 import result
 import global_vars as gv
+
+ORB_CKPT = "output/orbitals_checkpoint.pkl"    # R2: MO coefficients (elecinfo) of the last written trajectory step
+
+
+def save_pickle_atomic(obj, path):
+    """Write a checkpoint atomically (temp file + rename), so a kill mid-write cannot corrupt it."""
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        pickle.dump(obj, f)
+    os.replace(tmp, path)
+
+
+def save_orbitals(molecule, guess_next):
+    """R2: save the orbitals used as the SCF guess for the next step, with the timestep they belong to and
+    whether the next step will use them (False after atom removal, as in run_simulation)."""
+    save_pickle_atomic({"timestep": molecule.timestep, "elecinfo": molecule.elecinfo, "guess_next": bool(guess_next),
+                        "amplitudes": molecule.amplitudes},  # exact complex256 (molecule.json keeps only float64)
+                       ORB_CKPT)
+
+
+def load_orbitals(molecule):
+    """R2: on a trajectory restart, restore the saved orbitals if they belong to the resume timestep.
+    Returns the guess flag for the first resumed step (True = original behaviour when nothing usable is saved)."""
+    if not os.path.exists(ORB_CKPT):
+        print("Restart: no orbital checkpoint; first step uses the original guess behaviour.")
+        return True
+    with open(ORB_CKPT, "rb") as f:
+        ck = pickle.load(f)
+    if ck["timestep"] != molecule.timestep:
+        print(f"Restart: orbital checkpoint is for timestep {ck['timestep']}, not {molecule.timestep}; not used.")
+        return True
+    molecule.elecinfo = ck["elecinfo"]
+    if ck.get("amplitudes") is not None and len(ck["amplitudes"]) == len(molecule.amplitudes):
+        molecule.amplitudes = ck["amplitudes"]           # restores full precision, so a restart is bit-identical
+    print(f"Restart: orbitals restored for timestep {molecule.timestep} (guess_next={ck['guess_next']}).")
+    return ck["guess_next"]
 
 # def initialize_simulation(restart):
 #     """Initialize the molecular structure and handle restart logic."""
@@ -92,10 +129,10 @@ import global_vars as gv
 #     molecule1.time[0] = 0
 #     return molecule1, molecule2, 1, True
 
-def run_simulation(startstep, molecule1, molecule2):
-    """Run the main simulation loop for the specified number of timesteps."""
+def run_simulation(startstep, molecule1, molecule2, guess=True):
+    """Run the main simulation loop for the specified number of timesteps.
+    guess: SCF guess flag for the first step (R2: restored from the orbital checkpoint on a restart)."""
     n = len(molecule1.symbols)
-    guess = True
 
     for i in range(int(startstep)-1, gv.tot_timesteps + 1):
         time1 = time.time()
@@ -125,6 +162,7 @@ def run_simulation(startstep, molecule1, molecule2):
 
 
         out.output_molecule(molecule1)
+        save_orbitals(molecule1, guess)                  # R2: orbitals + guess flag for the next step
 
         molecule1.time[0] = 0
 
@@ -208,10 +246,15 @@ def main():
 
     if fresh_start:
         molecule1, molecule2 = ground_state_prep(molecule1, molecule2)
+        guess0 = True
+    else:
+        guess0 = load_orbitals(molecule1)                # R2: orbitals of the resume step, if saved
 
-    out.output_molecule(molecule1)
+    if fresh_start:
+        out.output_molecule(molecule1)                   # step-0 output; on a restart this step is already in the
+        save_orbitals(molecule1, guess0)                 # files (R4: no duplicate block of the resume step)
     
-    run_simulation(startstep,molecule1, molecule2)
+    run_simulation(startstep,molecule1, molecule2, guess=guess0)
 
     result.process_results()
 

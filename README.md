@@ -8,6 +8,19 @@ Original code by R. Brook; the changes in this fork are by Jonathan H Reid (Univ
 This fork (branch `jhr-developments-release`) adds the optional input options below; see `CHANGES.md` for the full
 list of changes.
 
+## New releases and upgrading
+
+`run/run.py` prints a notice when a newer release exists.
+
+**Upgrade** (when none of your jobs are queued or running), from the folder of your copy:
+```bash
+python update.py
+```
+It stops without changing anything if you have simulation jobs in the Slurm queue or have edited the code.
+`run/inputs.json` and your results are not touched. `python update.py --check` only checks. Copies older than
+`v2026.12.1` do not have `update.py` yet: run `git pull` once. To see which version you have (record this with
+each run): `git describe --tags`.
+
 ## Additional input options
 
 All options below are optional and every new key has a default, so an `inputs.json` without the new keys

@@ -137,3 +137,10 @@ The example input is now `run/inputs.example.json` (with the two new `HPC` keys)
 restart and resubmission section, new output files, and step 1 updated for §14 (any clone location works).
 
 Note (unchanged behaviour): a new trajectory writes `Tot_timesteps` + 3 frames to `output/xyz.all`.
+
+## 21. C–C bond labels (December 2026) – `code/setup.py` (`generate_bondarr`)
+With `Geom_flg` `NIST` or `Initial`, a C=C bond could be listed twice, as `C=C` and as `C-C`. Each bond now gets
+one label, triple bonds are recognised, and the C=C limit is 1.40 Å. Labels only: the dynamics are unchanged.
+
+## 22. Release notice and upgrade command (December 2026) – `update.py`, `run/run.py`, README
+`python update.py` upgrades a git clone to the latest release; `run/run.py` prints a notice when there is one.

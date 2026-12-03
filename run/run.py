@@ -51,6 +51,12 @@ if __name__=="__main__":
 
  
     print("Arguments checked")
+    # Print a notice if a newer release exists (update.py); never stops the submission.
+    try:
+        subprocess.call([sys.executable, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                      "update.py"), "--notice"], timeout=10)
+    except Exception:
+        pass
     # Get the hostname
     hostname = socket.gethostname()
 

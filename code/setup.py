@@ -207,7 +207,7 @@ def momenta_checks(Px, Py, Pz, symbols, temperature, output_file="momentum_check
 def generate_bondarr(symbols, coordinates):
 
     BOND_THRESHOLDS = {
-        ("C", "C"): [(2.7401, "C=C"), (3.25, "C-C")],  # 1.45 Å and 1.70 Å * 1.88973 for C=C and C-C
+        ("C", "C"): [(2.3622, "C#C"), (2.6456, "C=C"), (3.25, "C-C")],  # 1.25, 1.40 and 1.72 Å * 1.88973
         ("C", "F"): [(2.8346, "C-F")],  # 1.50 Å * 1.88973
         ("C", "H"): [(2.1732, "C-H")],  # 1.15 Å * 1.88973
         ("C", "O"): [(2.75, "C-O")],  # 1.43 Å * 1.88973
@@ -237,6 +237,7 @@ def generate_bondarr(symbols, coordinates):
                         if d <= max_dist:
                             # Write bond type to file
                             file.write(f"{i+1}-{j+1}:{bond_type}\n")
+                            break
                             
     
     print("bondarr.txt successfully written!")

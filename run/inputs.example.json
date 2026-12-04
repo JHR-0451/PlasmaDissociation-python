@@ -5,6 +5,8 @@
         "cores":8,
         "initre":0,
         "hours": 48,
+        "setup_mem_gb": 8,
+        "mem_gb": 4,
         "max_attempts": 5,
         "walltime_margin_min": 10
     },

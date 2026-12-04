@@ -216,13 +216,16 @@ if __name__=="__main__":
             subprocess.call(command)
     elif HPCFLG in ( "aire", "calder"):
     # AIRE job submission script
+        # Memory per job in GB (optional inputs; the defaults are the previous fixed values)
+        setup_mem_gb = int(inputs["HPC"].get("setup_mem_gb", 8))
+        mem_gb = int(inputs["HPC"].get("mem_gb", 4))
         if inputs["Molecule_data"]["Geom_flg"] in ["PubChem", "NIST", "Initial"]:
             file2 = "Setup_" + inputs["HPC"]["Runfolder"] + ".sh"
             with open(file2, "w") as f:
                 f.write("#!/bin/bash\n")
                 f.write("#SBATCH --job-name=Setup_" + inputs["HPC"]["Runfolder"] + "\n")
                 f.write("#SBATCH --time=02:00:00\n")
-                f.write("#SBATCH --mem=8G\n")
+                f.write("#SBATCH --mem="+str(setup_mem_gb)+"G\n")
                 f.write("#SBATCH --cpus-per-task=" + str(inputs["HPC"]["cores"]) + "\n")
                 if inputs["Elec_structure"]["method"] == "QChem":
                     f.write("export LM_LICENSE_FILE=27000@uol-lnx-lic01.leeds.ac.uk\n")
@@ -256,7 +259,7 @@ if __name__=="__main__":
         f=open(file1,"w")
         f.write("#!/bin/bash\n")
         f.write("#SBATCH --job-name=Plasma_"+inputs["HPC"]["Runfolder"]+"_1 \n")
-        f.write("#SBATCH --mem=4G\n")
+        f.write("#SBATCH --mem="+str(mem_gb)+"G\n")
         f.write("#SBATCH --time="+str(inputs["HPC"]["hours"])+":00:00\n")
         f.write("#SBATCH --cpus-per-task="+str(inputs["HPC"]["cores"])+" \n")
         f.write("#SBATCH --array=1-"+str(inputs["HPC"]["repeats"])+"%100  \n")

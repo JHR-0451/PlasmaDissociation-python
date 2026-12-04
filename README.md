@@ -76,6 +76,13 @@ outputs. The prep runs only for a new trajectory. If a job stops during the prep
 the restarted job resumes the prep from the last completed step (see "Restarts and automatic resubmission").
 If `Enabled` is true, a missing `Multiplicity`, `Min_steps` or `Max_steps` stops the run with a `KeyError`.
 
+### `HPC`: memory (Aire / Calder)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `setup_mem_gb` | `8` | Memory for the setup job, in GB (whole number) |
+| `mem_gb` | `4` | Memory for each repeat, in GB (whole number). Larger molecules or basis sets may need more |
+
 ### `HPC`: automatic resubmission after the walltime (Aire / Calder)
 
 | Key | Default | Meaning |
@@ -152,7 +159,7 @@ have not been checked here.
 
 **Calder specifics.** `run/run.py` recognises Calder by hostname. Each Slurm job unpacks Q-Chem into its
 own temporary folder (`mktemp`, removed on exit), so array tasks cannot overwrite each other's Q-Chem
-installation. On both Aire and Calder the job scripts request `--mem=4G` and limit arrays to 100
+installation. On both Aire and Calder the job scripts request 4 GB per repeat by default (`mem_gb`) and limit arrays to 100
 concurrent tasks (`%100`). On Calder the job scripts also set `RES_OPTIONS="rotate timeout:1 attempts:1"`:
 the compute nodes list an unresponsive first DNS server, which otherwise adds ~30 s to the Q-Chem licence
 check at every step (`CHANGES.md` §16).

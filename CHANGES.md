@@ -144,3 +144,7 @@ one label, triple bonds are recognised, and the C=C limit is 1.40 Å. Labels onl
 
 ## 22. Release notice and upgrade command (December 2026) – `update.py`, `run/run.py`, README
 `python update.py` upgrades a git clone to the latest release; `run/run.py` prints a notice when there is one.
+
+## 23. Memory settings in `inputs.json` (December 2026) – `run/run.py`, `run/inputs.example.json`, README
+The memory of the setup job and of each repeat can be set with `HPC.setup_mem_gb` (default 8) and `HPC.mem_gb`
+(default 4). Without these keys the job scripts are unchanged.

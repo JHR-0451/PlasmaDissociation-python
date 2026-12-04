@@ -115,6 +115,21 @@ if __name__=="__main__":
     os.mkdir(EXDIR1+"/setup/tmp")
     shutil.copy2("restart.py",EXDIR1)
     shutil.copy2("inputs.json",EXDIR1)
+    # Record the code version used (commit, release tag, any local edits); never stops the submission.
+    try:
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        def git(*args):
+            return subprocess.run(["git", "-C", repo] + list(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  universal_newlines=True, timeout=30).stdout.strip()
+        with open(EXDIR1+"/code_version.txt", "w") as f:
+            f.write("Version: "+git("describe", "--tags", "--always")+"\n")
+            f.write("Commit:  "+git("log", "-1", "--format=%H %ad %s", "--date=iso")+"\n")
+            f.write("Branch:  "+git("rev-parse", "--abbrev-ref", "HEAD")+"\n")
+            f.write("Folder:  "+repo+"\n")
+            f.write("Local changes: "+(git("status", "--short") or "none")+"\n")
+            f.write(git("diff", "HEAD")+"\n")
+    except Exception as err:
+        print("Code version not saved:", err)
 
     for i in range(inputs["HPC"]["repeats"]):
         os.mkdir(EXDIR1+"/repetitions/rep-"+str(i+1))

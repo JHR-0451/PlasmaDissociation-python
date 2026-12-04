@@ -148,3 +148,7 @@ one label, triple bonds are recognised, and the C=C limit is 1.40 Å. Labels onl
 ## 23. Memory settings in `inputs.json` (December 2026) – `run/run.py`, `run/inputs.example.json`, README
 The memory of the setup job and of each repeat can be set with `HPC.setup_mem_gb` (default 8) and `HPC.mem_gb`
 (default 4). Without these keys the job scripts are unchanged.
+
+## 24. Code version saved with each run (December 2026) – `run/run.py`, README
+`run/run.py` writes `code_version.txt` to the run folder: the release, commit, branch and any local code changes at
+the time of submission. The simulation is unchanged.

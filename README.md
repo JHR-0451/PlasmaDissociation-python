@@ -102,6 +102,7 @@ settings are never committed.
 
 | File | Written by | Content |
 |---|---|---|
+| `code_version.txt` | `run/run.py` | Release, commit and any local code changes at the time of submission |
 | `setup/seed_used.txt` | setup | `Init_cond`, seed used (from inputs or generated), `Random_rotation` |
 | `setup/wigner_checks.txt` | setup (`"wigner"` only) | Expected vs sampled kinetic energy, vibrational energy and RMS displacement |
 | `repetitions/rep-N/output/gs_prep.out` | each repeat (`GS_prep` only) | Seed, N, energies per prep step, the switch energy and the geometry at the switch; `# resumed after step k` marks a restart |

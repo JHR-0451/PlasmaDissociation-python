@@ -2,7 +2,7 @@
 
 Fork of [RBrook318/PlasmaDissociation-python](https://github.com/RBrook318/PlasmaDissociation-python):
 Python code for simulating molecular dissociation after electron impact, with forces from Q-Chem (or PySCF).
-Runs are configured with `run/inputs.json` (copied from the example `run/inputs.example.json`) and submitted
+Runs are configured with `run/inputs.json` (copied from the example `run/example.inputs.json`) and submitted
 with `run/run.py`.
 Original code by R. Brook; the changes in this fork are by Jonathan H Reid (University of Leeds), 2026.
 This fork (branch `jhr-developments-release`) adds the optional input options below; see `CHANGES.md` for the full
@@ -92,7 +92,7 @@ If `Enabled` is true, a missing `Multiplicity`, `Min_steps` or `Max_steps` stops
 
 ### Example
 
-`run/inputs.example.json` is a complete working example using these options (CF4 at 5000 K, NIST geometry,
+`run/example.inputs.json` is a complete working example using these options (CF4 at 5000 K, NIST geometry,
 Wigner sampling, ground-state prep, 10 repeats); edit it for your own runs. It sets `Opt_sym_ignore: false`
 (the setting used for our CF4 Wigner + GS-prep run), not the default `true`.
 Copy it to `run/inputs.json` and edit the copy: `run/inputs.json` is not tracked by git, so local run
@@ -151,7 +151,7 @@ have not been checked here.
    ```bash
    module load calder/cpu && module load miniforge3/26.1.1-3 && conda activate plasma
    cd ~/PlasmaDissociation-python/run
-   cp inputs.example.json inputs.json   # first time only
+   cp example.inputs.json inputs.json   # first time only
    # edit inputs.json (Runfolder, repeats, molecule and the options above)
    python run.py
    ```

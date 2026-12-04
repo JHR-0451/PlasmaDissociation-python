@@ -152,3 +152,6 @@ The memory of the setup job and of each repeat can be set with `HPC.setup_mem_gb
 ## 24. Code version saved with each run (December 2026) – `run/run.py`, README
 `run/run.py` writes `code_version.txt` to the run folder: the release, commit, branch and any local code changes at
 the time of submission. The simulation is unchanged.
+
+## 25. Example input renamed (December 2026) – `run/example.inputs.json`, `update.py`, README
+`run/inputs.example.json` is now `run/example.inputs.json`. Copy it to `run/inputs.json` as before.

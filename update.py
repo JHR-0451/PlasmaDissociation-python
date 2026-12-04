@@ -104,8 +104,8 @@ def main():
         sys.exit("Not upgraded:\n" + err)
     print("Upgraded to " + tag + ". What changed: " + PAGE)
     files = run("git", "diff", "--name-only", old, "HEAD")[1].splitlines()
-    if "run/inputs.example.json" in files:
-        print("The example input changed: compare your run/inputs.json with run/inputs.example.json.")
+    if "run/example.inputs.json" in files:
+        print("The example input changed: compare your run/inputs.json with run/example.inputs.json.")
     if "environment.yml" in files:
         print("The Python environment changed: update yours with  conda env update -n plasma -f environment.yml")
 
